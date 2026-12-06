@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+/* Dark mode follows the operating system (Tailwind default). */
+
+:root {
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --surface-3: #e3e6ec;
+  --text: #0e1116;
+  --muted: #5d6574;
+  --faint: #6a7180;
+  --border: rgb(15 20 30 / 0.08);
+  /* Brand: Wiener Linien red. Signals below use their own colours so "hurry" never looks like a button. */
+  --accent: #d0101b;
+  --accent-text: #ffffff;
+
+  /* Traffic-light semantics: green = go, amber = get ready, red = hurry. */
+  --relaxed: #0e1116;
+  --soon: #b45309;
+  --ready: #d97706;
+  --go: #15803d;
+  --hurry: #8f1515;
+  --soon-bg: #fef3c7;
+  --go-bg: #dcfce7;
+  --hurry-bg: #fbe3e3;
+
+  --shadow: 0 1px 2px rgb(15 20 30 / 0.04), 0 8px 24px rgb(15 20 30 / 0.06);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #090b0f;
+    --surface: #13161c;
+    --surface-2: #1b1f27;
+    --surface-3: #262b35;
+    --text: #f2f4f7;
+    --muted: #9aa3b2;
+    --faint: #808899;
+    --border: rgb(255 255 255 / 0.07);
+    --accent: #ef3b45;
+    --accent-text: #ffffff;
+
+    --relaxed: #f2f4f7;
+    --soon: #fbbf24;
+    --ready: #f59e0b;
+    --go: #22c55e;
+    --hurry: #ff9d9d;
+    --soon-bg: rgb(251 191 36 / 0.12);
+    --go-bg: rgb(34 197 94 / 0.14);
+    --hurry-bg: rgb(255 157 157 / 0.13);
+
+    --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px rgb(0 0 0 / 0.35);
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-relaxed: var(--relaxed);
+  --color-soon: var(--soon);
+  --color-ready: var(--ready);
+  --color-go: var(--go);
+  --color-hurry: var(--hurry);
+  --color-soon-bg: var(--soon-bg);
+  --color-go-bg: var(--go-bg);
+  --color-hurry-bg: var(--hurry-bg);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --shadow-card: var(--shadow);
+}
+
+@layer base {
+  html,
+  body {
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  body {
+    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
+}
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 1rem);
+}
+
+@keyframes ttl-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+.breathe {
+  animation: ttl-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes ttl-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  80%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.live-ping {
+  animation: ttl-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breathe,
+  .live-ping {
+    animation: none;
+  }
+}
