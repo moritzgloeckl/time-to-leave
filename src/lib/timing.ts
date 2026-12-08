@@ -197,6 +197,24 @@ export function tripOptions(
   return options;
 }
 
+/** While still walking: give up this long after the forecast departure. */
+export const WALK_GIVE_UP_MS = 90_000;
+/**
+ * Once on the platform, only the user knows when it really left: the feed drops a
+ * departure as soon as its forecast time passes, while the vehicle may still be boarding.
+ * Only end on our own when the user has clearly forgotten to tap.
+ */
+export const PLATFORM_GIVE_UP_MS = 10 * 60_000;
+
+/**
+ * Whether a walk session should end without the user's input.
+ * `gone`: the live feed no longer lists the departure.
+ */
+export function walkAutoFinish(s: { arrivedAt?: number; departureMs: number }, gone: boolean, nowMs: number): boolean {
+  if (s.arrivedAt) return nowMs > s.departureMs + PLATFORM_GIVE_UP_MS;
+  return gone || nowMs > s.departureMs + WALK_GIVE_UP_MS;
+}
+
 /** Find an option again after a data refresh (same leg + same scheduled trip). */
 export function findOption(options: DepartureOption[], key: string): DepartureOption | undefined {
   return options.find((o) => o.key === key);

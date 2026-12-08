@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOption, formatCountdown, tripOptions, urgencyFor, BRISK_WALK_FACTOR, MIN_PLATFORM_SECONDS } from "@/lib/timing";
+import { buildOption, formatCountdown, tripOptions, urgencyFor, walkAutoFinish, BRISK_WALK_FACTOR, MIN_PLATFORM_SECONDS, PLATFORM_GIVE_UP_MS, WALK_GIVE_UP_MS } from "@/lib/timing";
 import type { Leg, LiveLine } from "@/lib/types";
 
 const NOW = Date.parse("2026-12-02T08:00:00+01:00");
@@ -154,5 +154,20 @@ describe("same-destination bundles", () => {
     const s = bundleSuggestions(withNew);
     expect(s).toHaveLength(1);
     expect(s[0].legs.map((l) => l.lineName)).toEqual(["12A", "13A", "14A", "15A"]);
+  });
+});
+
+describe("walkAutoFinish", () => {
+  const dep = NOW + 60_000;
+  it("ends a walk when the departure drops out of the feed before arrival", () => {
+    expect(walkAutoFinish({ departureMs: dep }, true, NOW)).toBe(true);
+    expect(walkAutoFinish({ departureMs: dep }, false, dep + WALK_GIVE_UP_MS + 1)).toBe(true);
+    expect(walkAutoFinish({ departureMs: dep }, false, dep)).toBe(false);
+  });
+  it("keeps waiting on the platform even when the feed says it has left", () => {
+    const s = { departureMs: dep, arrivedAt: NOW };
+    expect(walkAutoFinish(s, true, dep + 60_000)).toBe(false);
+    expect(walkAutoFinish(s, true, dep + 5 * 60_000)).toBe(false);
+    expect(walkAutoFinish(s, true, dep + PLATFORM_GIVE_UP_MS + 1)).toBe(true);
   });
 });

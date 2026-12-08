@@ -9,7 +9,7 @@ import {
   useStore,
   type WalkSession,
 } from "@/lib/client/store";
-import { legKey, type DepartureOption } from "@/lib/timing";
+import { legKey, walkAutoFinish, type DepartureOption } from "@/lib/timing";
 import type { LiveLine, Trip } from "@/lib/types";
 import { quantile, suggestWalkMinutes } from "@/lib/learning";
 import { getLearner, persistLearner } from "@/lib/client/learner";
@@ -164,10 +164,7 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
       }
     }
     const gone = line !== undefined && !dep;
-    // Once on the platform, wait a little longer for "It's leaving now" before concluding on our own.
-    const grace = s.arrivedAt ? 120_000 : 90_000;
-    const finished = (gone && (!s.arrivedAt || now > s.departureMs + 45_000)) || now > s.departureMs + grace;
-    if (!finished) return;
+    if (!walkAutoFinish(s, gone, now)) return;
 
     walkSessionStore.set(null);
     if (!s.arrivedAt) return;

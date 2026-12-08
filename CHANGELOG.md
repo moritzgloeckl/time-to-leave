@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- On the platform, tracking no longer ends by itself as soon as the live feed drops the departure – trams often still board then. The card now waits for *Sie fährt jetzt ab* (shows how long it's been gone by forecast) and only gives up after 10 minutes.
+
 ## [1.0.0] - 2026-12-06
 
 First public release.

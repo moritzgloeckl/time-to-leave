@@ -82,11 +82,21 @@ export function WalkCard({
     <Card className="p-5">
       {header}
       <div className="mt-5">
-        <div className="text-[13px] font-semibold uppercase tracking-wide text-muted">{depIn > 0 ? "Kommt in" : "Kommt jetzt"}</div>
-        <div className="tabular text-[56px] font-bold leading-none tracking-[-0.04em] text-go">{formatCountdown(Math.max(0, depIn))}</div>
+        <div className="text-[13px] font-semibold uppercase tracking-wide text-muted">
+          {depIn > 0 ? "Kommt in" : depIn > -30 ? "Kommt jetzt" : "Laut Prognose weg seit"}
+        </div>
+        <div className={cn("tabular text-[56px] font-bold leading-none tracking-[-0.04em]", depIn > -30 ? "text-go" : "text-soon")}>
+          {formatCountdown(depIn > -30 ? Math.max(0, depIn) : -depIn)}
+        </div>
       </div>
       <p className="mt-3 text-[14px] text-muted">
-        Dein Weg dauerte <b className="text-text">{formatDuration(walkSec)}</b> (geplant {formatDuration(session.plannedWalkSec)}).
+        {depIn > -30 ? (
+          <>
+            Dein Weg dauerte <b className="text-text">{formatDuration(walkSec)}</b> (geplant {formatDuration(session.plannedWalkSec)}).
+          </>
+        ) : (
+          "Steht sie noch da? Dann warte – die App wartet mit dir."
+        )}
       </p>
       <Button variant="secondary" className="mt-4 h-12 w-full text-[16px]" onClick={onLeft}>
         <TrainFront className="size-5" /> Sie fährt jetzt ab
