@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
-- On the platform, tracking no longer ends by itself as soon as the live feed drops the departure – trams often still board then. The card now waits for *Sie fährt jetzt ab* (shows how long it's been gone by forecast) and only gives up after 10 minutes.
+- On the platform, tracking no longer ends by itself as soon as the live feed drops the departure – trams often still board then. The card now waits for *Sie fährt jetzt ab* (shows how long it's been gone by forecast) and only gives up after 10 minutes. A missing or very late tap (more than 3 min off the forecast) counts the wait up to the forecast and is marked as unconfirmed, so it never shows up as a long wait or a delay.
 
 ## [1.0.0] - 2026-12-06
 

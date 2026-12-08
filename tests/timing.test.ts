@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOption, formatCountdown, tripOptions, urgencyFor, walkAutoFinish, BRISK_WALK_FACTOR, MIN_PLATFORM_SECONDS, PLATFORM_GIVE_UP_MS, WALK_GIVE_UP_MS } from "@/lib/timing";
+import { buildOption, formatCountdown, tripOptions, urgencyFor, walkAutoFinish, platformDepartureMs, BRISK_WALK_FACTOR, MIN_PLATFORM_SECONDS, PLATFORM_GIVE_UP_MS, WALK_GIVE_UP_MS } from "@/lib/timing";
 import type { Leg, LiveLine } from "@/lib/types";
 
 const NOW = Date.parse("2026-12-02T08:00:00+01:00");
@@ -169,5 +169,21 @@ describe("walkAutoFinish", () => {
     expect(walkAutoFinish(s, true, dep + 60_000)).toBe(false);
     expect(walkAutoFinish(s, true, dep + 5 * 60_000)).toBe(false);
     expect(walkAutoFinish(s, true, dep + PLATFORM_GIVE_UP_MS + 1)).toBe(true);
+  });
+});
+
+describe("platformDepartureMs", () => {
+  const forecast = NOW + 5 * 60_000;
+  const arrived = NOW;
+  it("uses the tap when it is close to the forecast", () => {
+    expect(platformDepartureMs(forecast, arrived, forecast + 60_000)).toBe(forecast + 60_000);
+    expect(platformDepartureMs(forecast, arrived, forecast - 90_000)).toBe(forecast - 90_000);
+  });
+  it("falls back to the forecast for a forgotten or very late tap", () => {
+    expect(platformDepartureMs(forecast, arrived)).toBe(forecast);
+    expect(platformDepartureMs(forecast, arrived, forecast + 60 * 60_000)).toBe(forecast);
+  });
+  it("never reports a negative wait", () => {
+    expect(platformDepartureMs(forecast, forecast + 30_000)).toBe(forecast + 30_000);
   });
 });

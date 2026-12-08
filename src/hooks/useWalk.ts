@@ -9,7 +9,7 @@ import {
   useStore,
   type WalkSession,
 } from "@/lib/client/store";
-import { legKey, walkAutoFinish, type DepartureOption } from "@/lib/timing";
+import { CONFIRM_MAX_OFF_MS, legKey, platformDepartureMs, walkAutoFinish, type DepartureOption } from "@/lib/timing";
 import type { LiveLine, Trip } from "@/lib/types";
 import { quantile, suggestWalkMinutes } from "@/lib/learning";
 import { getLearner, persistLearner } from "@/lib/client/learner";
@@ -25,6 +25,8 @@ export interface WalkResult {
   missed?: boolean;
   /** Confirmed by the user ("It's leaving now"). */
   confirmed?: boolean;
+  /** Nobody tapped (or tapped far too late): the wait is counted up to the forecast. */
+  assumed?: boolean;
   /** Whether this trip taught the learner something (false if it looked like another vehicle). */
   learned?: boolean;
   /** How much earlier than forecast it really left (seconds), if it did. */
@@ -121,11 +123,12 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
     getLearner().addGroundTruth(legKey(s), s.lineName, history, actual, now);
     persistLearner(true);
 
-    const waitSec = kind === "left" ? Math.max(0, Math.round((actual - arrivedAt) / 1000)) : 0;
+    const early = Math.round((lastForecast - actual) / 1000);
+    const plausible = Math.abs(lastForecast - actual) <= CONFIRM_MAX_OFF_MS;
+    const waitSec = kind === "left" ? Math.round((platformDepartureMs(lastForecast, arrivedAt, actual) - arrivedAt) / 1000) : 0;
     if (kind === "left") {
       walkLogStore.set((prev) => ({ ...prev, waits: [...prev.waits, { k: legKey(s), lineName: s.lineName, waitSec, t: now }].slice(-300) }));
     }
-    const early = Math.round((lastForecast - actual) / 1000);
     walkSessionStore.set(null);
     setResult({
       lineName: s.lineName,
@@ -134,9 +137,10 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
       plannedWalkSec: s.plannedWalkSec,
       at: now,
       missed: kind === "missed",
-      learned: Math.abs(early) <= 180,
-      // Far from the forecast → probably another vehicle; it was not learned from.
-      confirmed: kind === "left" && Math.abs(early) <= 180,
+      learned: plausible,
+      // Far from the forecast → another vehicle or a forgotten tap; not learned from.
+      confirmed: kind === "left" && plausible,
+      assumed: kind === "left" && !plausible,
       earlySec: early > 10 && early <= 180 ? early : undefined,
     });
   }, []);
@@ -168,15 +172,22 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
 
     walkSessionStore.set(null);
     if (!s.arrivedAt) return;
-    const departed = Math.min(now, Math.max(s.departureMs, s.arrivedAt));
-    const waitSec = Math.round((departed - s.arrivedAt) / 1000);
+    // Nobody tapped: count the wait up to the forecast, never up to when we gave up.
+    const waitSec = Math.round((platformDepartureMs(s.departureMs, s.arrivedAt) - s.arrivedAt) / 1000);
     if (waitSec >= 0 && waitSec < 30 * 60) {
       walkLogStore.set((prev) => ({
         ...prev,
         waits: [...prev.waits, { k: legKey(s), lineName: s.lineName, waitSec, t: now }].slice(-300),
       }));
     }
-    setResult({ lineName: s.lineName, waitSec, walkSec: Math.round((s.arrivedAt - s.leftAt) / 1000), plannedWalkSec: s.plannedWalkSec, at: now });
+    setResult({
+      lineName: s.lineName,
+      waitSec,
+      walkSec: Math.round((s.arrivedAt - s.leftAt) / 1000),
+      plannedWalkSec: s.plannedWalkSec,
+      at: now,
+      assumed: true,
+    });
   }, [session, byKey, now]);
 
   const suggestions = useMemo<WalkSuggestion[]>(() => {

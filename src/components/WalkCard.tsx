@@ -110,10 +110,12 @@ export function WalkCard({
 
 export function WalkResultCard({ result, onDismiss }: { result: WalkResult; onDismiss: () => void }) {
   const w = result.waitSec;
-  const tone = result.missed || w < 20 ? "hurry" : w <= 150 ? "go" : "soon";
+  const tone = result.assumed ? "soon" : result.missed || w < 20 ? "hurry" : w <= 150 ? "go" : "soon";
   const headline = result.missed
     ? `Schade – die ${result.lineName} war schon weg`
-    : `${w < 20 ? "Knapp!" : w <= 150 ? "Gut getimt" : "Etwas zu früh"} – du hast ${formatDuration(w)} auf die ${result.lineName} gewartet`;
+    : result.assumed
+      ? `Abfahrt der ${result.lineName} nicht bestätigt – laut Prognose etwa ${formatDuration(w)} Wartezeit`
+      : `${w < 20 ? "Knapp!" : w <= 150 ? "Gut getimt" : "Etwas zu früh"} – du hast ${formatDuration(w)} auf die ${result.lineName} gewartet`;
   return (
     <div
       className={cn(
@@ -131,6 +133,7 @@ export function WalkResultCard({ result, onDismiss }: { result: WalkResult; onDi
           Weg: {formatDuration(result.walkSec)} (geplant {formatDuration(result.plannedWalkSec)})
           {result.earlySec ? ` · sie fuhr ${formatDuration(result.earlySec)} vor der Prognose ab` : ""}
           {result.learned && (result.missed || result.confirmed) ? ". Gelernt – die Reserve für diese Linie wird angepasst." : ""}
+          {result.assumed ? ". Nicht in die Pünktlichkeit dieser Linie eingerechnet." : ""}
         </div>
       </div>
       <button type="button" aria-label="Schließen" onClick={onDismiss} className="text-muted">

@@ -215,6 +215,19 @@ export function walkAutoFinish(s: { arrivedAt?: number; departureMs: number }, g
   return gone || nowMs > s.departureMs + WALK_GIVE_UP_MS;
 }
 
+/** A confirmation further than this from the forecast is not the same vehicle – or a forgotten tap. */
+export const CONFIRM_MAX_OFF_MS = 180_000;
+
+/**
+ * When it really left, for the waiting-time log. A tap long after the forecast
+ * (forgot to tap, tapped from the tram) or no tap at all falls back to the forecast,
+ * so it never shows up as a long wait.
+ */
+export function platformDepartureMs(forecastMs: number, arrivedAt: number, tappedAt?: number): number {
+  const t = tappedAt !== undefined && Math.abs(tappedAt - forecastMs) <= CONFIRM_MAX_OFF_MS ? tappedAt : forecastMs;
+  return Math.max(t, arrivedAt);
+}
+
 /** Find an option again after a data refresh (same leg + same scheduled trip). */
 export function findOption(options: DepartureOption[], key: string): DepartureOption | undefined {
   return options.find((o) => o.key === key);
