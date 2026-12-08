@@ -309,7 +309,7 @@ export default function HomeScreen() {
             </div>
           )}
 
-          {walk.result && <WalkResultCard result={walk.result} onDismiss={walk.dismissResult} />}
+          {walk.result && <WalkResultCard result={walk.result} onDismiss={walk.dismissResult} onUndo={walk.session ? undefined : walk.undoResult} />}
           {walk.suggestions.slice(0, 1).map((sug) => (
             <WalkSuggestionCard
               key={sug.key}
@@ -324,6 +324,7 @@ export default function HomeScreen() {
               session={walk.session}
               now={now}
               onArrive={walk.arrive}
+              onUnarrive={walk.unarrive}
               onCancel={walk.cancel}
               onLeft={walk.confirmLeft}
               onMissed={walk.reportMissed}

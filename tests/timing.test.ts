@@ -159,16 +159,14 @@ describe("same-destination bundles", () => {
 
 describe("walkAutoFinish", () => {
   const dep = NOW + 60_000;
-  it("ends a walk when the departure drops out of the feed before arrival", () => {
-    expect(walkAutoFinish({ departureMs: dep }, true, NOW)).toBe(true);
-    expect(walkAutoFinish({ departureMs: dep }, false, dep + WALK_GIVE_UP_MS + 1)).toBe(true);
-    expect(walkAutoFinish({ departureMs: dep }, false, dep)).toBe(false);
+  it("keeps a walk going a while past the forecast – it may still be boarding", () => {
+    expect(walkAutoFinish({ departureMs: dep }, dep + 60_000)).toBe(false);
+    expect(walkAutoFinish({ departureMs: dep }, dep + WALK_GIVE_UP_MS + 1)).toBe(true);
   });
-  it("keeps waiting on the platform even when the feed says it has left", () => {
+  it("keeps waiting on the platform until the user taps, up to the platform limit", () => {
     const s = { departureMs: dep, arrivedAt: NOW };
-    expect(walkAutoFinish(s, true, dep + 60_000)).toBe(false);
-    expect(walkAutoFinish(s, true, dep + 5 * 60_000)).toBe(false);
-    expect(walkAutoFinish(s, true, dep + PLATFORM_GIVE_UP_MS + 1)).toBe(true);
+    expect(walkAutoFinish(s, dep + 5 * 60_000)).toBe(false);
+    expect(walkAutoFinish(s, dep + PLATFORM_GIVE_UP_MS + 1)).toBe(true);
   });
 });
 

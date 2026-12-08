@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Forgiving check-in: every platform tap (*Sie fährt jetzt ab*, *Schon weg*) can be undone from the result card, and a mistaken *Ich bin am Bahnsteig* can be taken back with *Noch nicht da*. Double taps on a button that just replaced another are ignored.
+- Walking times ignore walks that don't fit the others (a tap forgotten until later, or one made at the door), and a walk is only measured when *Ich bin am Bahnsteig* was actually tapped before the vehicle left.
+- While walking, tracking no longer ends when the live feed drops the departure; it keeps going for 3 minutes past the forecast.
+
 ### Fixed
 
 - On the platform, tracking no longer ends by itself as soon as the live feed drops the departure – trams often still board then. The card now waits for *Sie fährt jetzt ab* (shows how long it's been gone by forecast) and only gives up after 10 minutes. A missing or very late tap (more than 3 min off the forecast) counts the wait up to the forecast and is marked as unconfirmed, so it never shows up as a long wait or a delay.

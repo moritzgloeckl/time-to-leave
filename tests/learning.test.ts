@@ -117,3 +117,25 @@ describe("ground truth sanity", () => {
     expect(l.addGroundTruth(key, "U2", { 5: { p: f, r: 1 } }, f - 6 * 60_000, f)).toBe(0);
   });
 });
+
+describe("forgiving input", () => {
+  it("ignores a walk where the tap was forgotten until much later", async () => {
+    const { suggestWalkMinutes, plausibleWalks } = await import("@/lib/learning");
+    expect(plausibleWalks([250, 260, 270, 255, 1500])).toEqual([250, 260, 270, 255]);
+    expect(suggestWalkMinutes([250, 260, 270, 255, 1500], 6)).toBe(4.5);
+    // A tap right at the door doesn't drag it down either.
+    expect(suggestWalkMinutes([250, 260, 270, 255, 40], 6)).toBe(4.5);
+  });
+  it("can still correct a badly configured walking time", async () => {
+    const { suggestWalkMinutes } = await import("@/lib/learning");
+    expect(suggestWalkMinutes([480, 490, 500], 2)).toBe(8);
+  });
+  it("takes back an accidental confirmation", () => {
+    const l = new PredictionLearner();
+    const f = Date.parse("2026-12-01T07:10:00Z");
+    const tapped = f - 120_000;
+    expect(l.addGroundTruth(key, "U2", { 3: { p: f, r: 1 }, 5: { p: f, r: 1 } }, tapped, tapped)).toBe(2);
+    expect(l.removeGroundTruth(key, tapped)).toBe(2);
+    expect(l.stats(key).confirmed).toBe(0);
+  });
+});

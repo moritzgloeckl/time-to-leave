@@ -135,6 +135,10 @@ export default function HelpPage() {
             Tippe, wenn die Türen schließen – oder wenn sie schon weg war. Nur so erfährt die App, ob eine Linie früher abfährt
             als angezeigt, und plant für sie mehr Reserve ein.
           </Row>
+          <Row icon={<Brain className="size-5" />} title="Vertippt oder vergessen?">
+            Kein Problem: Jeder Tipp lässt sich rückgängig machen, doppelte Tipps zählen nicht, und wer gar nicht tippt, verfälscht
+            nichts – die App lernt dann einfach nichts aus dieser Fahrt. Ausreißer bei der Gehzeit werden ignoriert.
+          </Row>
           <Row icon={<Brain className="size-5" />} title="Was gelernt wurde">
             Siehst du in den Einstellungen unter „Deine echten Wartezeiten“ und „Was die App gelernt hat“. Alle Daten bleiben auf
             diesem Gerät.

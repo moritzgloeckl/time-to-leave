@@ -11,6 +11,7 @@ export function WalkCard({
   session,
   now,
   onArrive,
+  onUnarrive,
   onCancel,
   onLeft,
   onMissed,
@@ -18,6 +19,8 @@ export function WalkCard({
   session: WalkSession;
   now: number;
   onArrive: () => void;
+  /** "Not there yet" – the platform tap was a mistake. */
+  onUnarrive: () => void;
   onCancel: () => void;
   /** "It's leaving now" – the user saw it depart. */
   onLeft: () => void;
@@ -45,9 +48,11 @@ export function WalkCard({
         {header}
         <div className="mt-5 flex items-end justify-between gap-4">
           <div>
-            <div className="text-[13px] font-semibold uppercase tracking-wide text-muted">Abfahrt in</div>
+            <div className="text-[13px] font-semibold uppercase tracking-wide text-muted">
+              {depIn > -30 ? "Abfahrt in" : "Laut Prognose weg seit"}
+            </div>
             <div className={cn("tabular text-[56px] font-bold leading-none tracking-[-0.04em]", slack < 15 ? "text-hurry" : "text-text")}>
-              {formatCountdown(depIn)}
+              {formatCountdown(depIn > -30 ? depIn : -depIn)}
             </div>
           </div>
           <div className="pb-1 text-right text-[13px] text-muted">
@@ -58,7 +63,9 @@ export function WalkCard({
           </div>
         </div>
         <p className={cn("mt-3 text-[14px]", slack < 15 ? "font-medium text-hurry" : "text-muted")}>
-          {slack >= 15
+          {depIn <= -30
+            ? "Manchmal steht sie noch da – lauf weiter, die App wartet mit dir."
+            : slack >= 15
             ? `In deinem üblichen Tempo bist du etwa ${formatDuration(Math.round(slack / 5) * 5)} vorher am Bahnsteig.`
             : slack >= -30
               ? "Das wird knapp – geh etwas schneller."
@@ -101,14 +108,26 @@ export function WalkCard({
       <Button variant="secondary" className="mt-4 h-12 w-full text-[16px]" onClick={onLeft}>
         <TrainFront className="size-5" /> Sie fährt jetzt ab
       </Button>
-      <p className="mt-2 text-center text-[12px] text-faint">
-        Tippe, wenn die Türen schließen – so lernt die App, wie pünktlich diese Linie wirklich ist.
-      </p>
+      <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-faint">
+        <span>Tippe, wenn die Türen schließen – so lernt die App, wie pünktlich diese Linie wirklich ist.</span>
+        <button type="button" onClick={onUnarrive} className="shrink-0 font-semibold underline-offset-2 hover:underline">
+          Noch nicht da
+        </button>
+      </div>
     </Card>
   );
 }
 
-export function WalkResultCard({ result, onDismiss }: { result: WalkResult; onDismiss: () => void }) {
+export function WalkResultCard({
+  result,
+  onDismiss,
+  onUndo,
+}: {
+  result: WalkResult;
+  onDismiss: () => void;
+  /** Take back the tap that produced this result. */
+  onUndo?: () => void;
+}) {
   const w = result.waitSec;
   const tone = result.assumed ? "soon" : result.missed || w < 20 ? "hurry" : w <= 150 ? "go" : "soon";
   const headline = result.missed
@@ -135,6 +154,11 @@ export function WalkResultCard({ result, onDismiss }: { result: WalkResult; onDi
           {result.learned && (result.missed || result.confirmed) ? ". Gelernt – die Reserve für diese Linie wird angepasst." : ""}
           {result.assumed ? ". Nicht in die Pünktlichkeit dieser Linie eingerechnet." : ""}
         </div>
+        {result.undoable && onUndo && (
+          <button type="button" onClick={onUndo} className="mt-1 font-semibold text-text underline underline-offset-2">
+            Versehentlich getippt? Rückgängig
+          </button>
+        )}
       </div>
       <button type="button" aria-label="Schließen" onClick={onDismiss} className="text-muted">
         <X className="size-4" />

@@ -165,6 +165,13 @@ export class PredictionLearner {
     return n;
   }
 
+  /** Take back the confirmation recorded at `t` (undo). */
+  removeGroundTruth(key: string, t: number): number {
+    const before = this.samples.length;
+    this.samples = this.samples.filter((s) => !(s.g && s.k === key && s.t === t));
+    return before - this.samples.length;
+  }
+
   prune(nowMs: number) {
     this.samples = this.samples.filter((s) => nowMs - s.t < MAX_AGE_MS).slice(-MAX_SAMPLES);
   }
@@ -225,8 +232,19 @@ export class PredictionLearner {
  * Uses the 70th percentile of the last 7 walks so a slightly slow day still works.
  * Returns null if there is not enough data or the change would be < 30 s.
  */
+/**
+ * Drop walks that don't look like the others: a tap forgotten until the tram came,
+ * or one made at the door. Judged against the walks themselves, not the configured
+ * time, so a badly configured time can still be corrected.
+ */
+export function plausibleWalks(walkSeconds: number[]): number[] {
+  if (walkSeconds.length < 3) return walkSeconds;
+  const median = quantile(walkSeconds, 0.5);
+  return walkSeconds.filter((w) => w <= median * 1.5 + 30 && w >= median * 0.5 - 30);
+}
+
 export function suggestWalkMinutes(walkSeconds: number[], currentMinutes: number, minSamples = 3): number | null {
-  const recent = walkSeconds.slice(-7);
+  const recent = plausibleWalks(walkSeconds.slice(-7));
   if (recent.length < minSamples) return null;
   const p70 = quantile(recent, 0.7);
   const suggested = Math.max(0.5, Math.round((p70 / 60) * 2) / 2);

@@ -197,8 +197,13 @@ export function tripOptions(
   return options;
 }
 
-/** While still walking: give up this long after the forecast departure. */
-export const WALK_GIVE_UP_MS = 90_000;
+/**
+ * While still walking: give up this long after the forecast departure. Not earlier
+ * just because the feed dropped it – the vehicle may still be boarding when you get there.
+ */
+export const WALK_GIVE_UP_MS = 3 * 60_000;
+/** Taps this soon after the previous step are a double tap, not an answer. */
+export const DOUBLE_TAP_MS = 2500;
 /**
  * Once on the platform, only the user knows when it really left: the feed drops a
  * departure as soon as its forecast time passes, while the vehicle may still be boarding.
@@ -207,12 +212,11 @@ export const WALK_GIVE_UP_MS = 90_000;
 export const PLATFORM_GIVE_UP_MS = 10 * 60_000;
 
 /**
- * Whether a walk session should end without the user's input.
- * `gone`: the live feed no longer lists the departure.
+ * Whether a walk session should end without the user's input. The live feed dropping
+ * the departure never ends it: that only means its forecast time has passed.
  */
-export function walkAutoFinish(s: { arrivedAt?: number; departureMs: number }, gone: boolean, nowMs: number): boolean {
-  if (s.arrivedAt) return nowMs > s.departureMs + PLATFORM_GIVE_UP_MS;
-  return gone || nowMs > s.departureMs + WALK_GIVE_UP_MS;
+export function walkAutoFinish(s: { arrivedAt?: number; departureMs: number }, nowMs: number): boolean {
+  return nowMs > s.departureMs + (s.arrivedAt ? PLATFORM_GIVE_UP_MS : WALK_GIVE_UP_MS);
 }
 
 /** A confirmation further than this from the forecast is not the same vehicle – or a forgotten tap. */

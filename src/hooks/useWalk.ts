@@ -7,11 +7,12 @@ import {
   walkLogStore,
   walkSessionStore,
   useStore,
+  type WalkLog,
   type WalkSession,
 } from "@/lib/client/store";
-import { CONFIRM_MAX_OFF_MS, legKey, platformDepartureMs, walkAutoFinish, type DepartureOption } from "@/lib/timing";
+import { CONFIRM_MAX_OFF_MS, DOUBLE_TAP_MS, legKey, platformDepartureMs, walkAutoFinish, type DepartureOption } from "@/lib/timing";
 import type { LiveLine, Trip } from "@/lib/types";
-import { quantile, suggestWalkMinutes } from "@/lib/learning";
+import { plausibleWalks, quantile, suggestWalkMinutes } from "@/lib/learning";
 import { getLearner, persistLearner } from "@/lib/client/learner";
 
 function bucketOf(departureMs: number, nowMs: number) {
@@ -34,13 +35,24 @@ export interface WalkResult {
   walkSec: number;
   plannedWalkSec: number;
   at: number;
+  /** The result came from a tap and can be taken back. */
+  undoable?: boolean;
 }
+
+/** What a tap changed, so it can be taken back from the result card. */
+interface UndoState {
+  session: WalkSession;
+  log: WalkLog;
+  learnedAt?: number;
+}
+let undoState: UndoState | null = null;
 
 // Last result lives outside React state (set from a clock-driven effect).
 let lastResult: WalkResult | null = null;
 const listeners = new Set<() => void>();
-function setResult(r: WalkResult | null) {
+function setResult(r: WalkResult | null, undo: UndoState | null = null) {
   lastResult = r;
+  undoState = undo;
   listeners.forEach((l) => l());
 }
 const subscribe = (cb: () => void) => {
@@ -92,12 +104,24 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
     const s = walkSessionStore.get();
     if (!s || s.arrivedAt) return;
     const arrivedAt = Date.now();
+    // Second tap of the "leave now" double tap.
+    if (arrivedAt - s.leftAt < DOUBLE_TAP_MS) return;
     const walkSec = Math.round((arrivedAt - s.leftAt) / 1000);
-    // Ignore obviously broken samples (forgot to tap, or tapped twice by accident).
-    if (walkSec >= 20 && walkSec <= 60 * 60) {
+    // Only plausible walks teach the walking time: not a tap at the door, and not one
+    // made only once the vehicle had come and gone (forgot to tap on arrival).
+    if (walkSec >= 20 && walkSec <= 60 * 60 && arrivedAt <= s.departureMs + 60_000) {
       walkLogStore.set((prev) => ({ ...prev, walks: [...prev.walks, { k: walkKey(s.tripId, s.stationName), walkSec, t: arrivedAt }].slice(-300) }));
     }
     walkSessionStore.set({ ...s, arrivedAt });
+  }, []);
+
+  /** "Not there yet" – take back a mistaken "I'm on the platform". */
+  const unarrive = useCallback(() => {
+    const s = walkSessionStore.get();
+    if (!s?.arrivedAt) return;
+    const k = walkKey(s.tripId, s.stationName);
+    walkLogStore.set((prev) => ({ ...prev, walks: prev.walks.filter((w) => !(w.k === k && w.t === s.arrivedAt)) }));
+    walkSessionStore.set({ ...s, arrivedAt: undefined });
   }, []);
 
   const cancel = useCallback(() => walkSessionStore.set(null), []);
@@ -107,20 +131,19 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
     const s = walkSessionStore.get();
     if (!s) return;
     const now = Date.now();
+    // Second tap of a double tap on the button that was there a moment ago.
+    if (now - (s.arrivedAt ?? s.leftAt) < DOUBLE_TAP_MS) return;
+    const undo: UndoState = { session: s, log: walkLogStore.get() };
+    // Without "I'm on the platform" we don't know when they got there: no walk sample,
+    // and the wait counts from now.
     const arrivedAt = s.arrivedAt ?? now;
-    if (!s.arrivedAt) {
-      const walkSec = Math.round((now - s.leftAt) / 1000);
-      if (walkSec >= 20 && walkSec <= 3600) {
-        walkLogStore.set((prev) => ({ ...prev, walks: [...prev.walks, { k: walkKey(s.tripId, s.stationName), walkSec, t: now }].slice(-300) }));
-      }
-    }
     // When it was already gone we only know it left before now – use now (conservative: underestimates how early).
     const actual = now;
     const lastForecast = s.departureMs;
     const history = { ...(s.preds ?? {}) };
     // The latest forecast matters most: it's what the plan was based on at the end.
     history[1] ??= { p: lastForecast, r: s.realtime === false ? 0 : 1 };
-    getLearner().addGroundTruth(legKey(s), s.lineName, history, actual, now);
+    if (getLearner().addGroundTruth(legKey(s), s.lineName, history, actual, now)) undo.learnedAt = now;
     persistLearner(true);
 
     const early = Math.round((lastForecast - actual) / 1000);
@@ -142,7 +165,18 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
       confirmed: kind === "left" && plausible,
       assumed: kind === "left" && !plausible,
       earlySec: early > 10 && early <= 180 ? early : undefined,
-    });
+      undoable: true,
+    }, undo);
+  }, []);
+
+  /** Take back the last "It's leaving now" / "It already left" and resume tracking. */
+  const undoResult = useCallback(() => {
+    const u = undoState;
+    if (!u || walkSessionStore.get()) return;
+    if (u.learnedAt !== undefined && getLearner().removeGroundTruth(legKey(u.session), u.learnedAt)) persistLearner(true);
+    walkLogStore.set(u.log);
+    walkSessionStore.set(u.session);
+    setResult(null);
   }, []);
   const confirmLeft = useCallback(() => finishWithTruth("left"), [finishWithTruth]);
   const reportMissed = useCallback(() => finishWithTruth("missed"), [finishWithTruth]);
@@ -167,8 +201,7 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
         });
       }
     }
-    const gone = line !== undefined && !dep;
-    if (!walkAutoFinish(s, gone, now)) return;
+    if (!walkAutoFinish(s, now)) return;
 
     walkSessionStore.set(null);
     if (!s.arrivedAt) return;
@@ -208,7 +241,7 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
           samples: samples.length,
           currentMin,
           suggestedMin,
-          medianSec: quantile(samples.map((w) => w.walkSec), 0.5),
+          medianSec: quantile(plausibleWalks(samples.map((w) => w.walkSec)), 0.5),
         });
       }
     }
@@ -221,5 +254,5 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
     [],
   );
 
-  return { session, result, start, arrive, cancel, confirmLeft, reportMissed, dismissResult, suggestions, acceptSuggestion, dismissSuggestion, log };
+  return { session, result, start, arrive, unarrive, cancel, confirmLeft, reportMissed, dismissResult, undoResult, suggestions, acceptSuggestion, dismissSuggestion, log };
 }
