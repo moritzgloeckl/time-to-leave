@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Added
 
 - U-Bahn access-time table (`src/data/access-times.json`): seconds from every entrance to every platform, with stairs, escalators and elevators, built from OpenStreetMap indoor data by `scripts/access-times`. Not used by the app yet.
+- `scripts/access-times/poptis.py`: estimates the same times from Wiener Linien's POPTIS route descriptions and compares the two sources exit by exit (`COMPARISON.md`).
 
 ## [1.0.0] - 2026-12-06
 

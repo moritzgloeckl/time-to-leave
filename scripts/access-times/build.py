@@ -53,6 +53,8 @@ MAX_SEC = 900  # search limit from a platform
 STATION_RADIUS_M = 450  # OSM data kept around each stop position
 ENTRANCE_RADIUS_M = 400  # entrances considered for a platform
 PLATFORM_MATCH_M = 30  # platform way must come this close to the stop position
+PLATFORM_SAME_M = 3  # platforms within this much of the nearest one count as the same side
+PLATFORM_FOOTWAY_M = 6  # footpath nodes this close to the platform outline are on it
 
 WALKABLE_HIGHWAYS = {
     "footway", "path", "pedestrian", "steps", "corridor", "platform", "living_street",
@@ -136,6 +138,7 @@ class Collector(osmium.SimpleHandler):
         self.entrances: dict[int, dict] = {}
         # Platforms mapped as multipolygons: outline way id → floor of the platform.
         self.platform_members: dict[int, float | None] = {}
+        self.platform_relation: dict[int, int] = {}  # outline way id → relation id
 
     def relation(self, r):
         t = r.tags
@@ -143,6 +146,7 @@ class Collector(osmium.SimpleHandler):
             for m in r.members:
                 if m.type == "w":
                     self.platform_members[m.ref] = parse_level(t.get("level"))
+                    self.platform_relation[m.ref] = r.id
 
     def node(self, n):
         t = n.tags
@@ -162,10 +166,11 @@ class Collector(osmium.SimpleHandler):
 class GraphBuilder(osmium.SimpleHandler):
     """Second pass: walkable ways near the stations, as a directed graph."""
 
-    def __init__(self, centres: list[tuple[float, float]], platform_members: dict[int, float | None]):
+    def __init__(self, centres: list[tuple[float, float]], platform_members: dict[int, float | None], platform_relation: dict[int, int]):
         super().__init__()
         self.centres = centres
         self.platform_members = platform_members
+        self.platform_relation = platform_relation
         # Coarse grid of station centres for a fast "is this near a station" test.
         self.cells: set[tuple[int, int]] = set()
         for la, lo in centres:
@@ -213,7 +218,12 @@ class GraphBuilder(osmium.SimpleHandler):
         level = parse_level(t.get("level") or None)
         levels = parse_levels(t.get("level") or None)
         if is_platform or hw == "platform":
-            self.platforms.append({"nodes": [n for n, _, _ in nodes], "level": level, "subway": t.get("subway") == "yes" or t.get("railway") == "platform"})
+            self.platforms.append({
+                "nodes": [n for n, _, _ in nodes],
+                "level": level,
+                # One platform can be several outline ways of a multipolygon.
+                "group": ("r", self.platform_relation[w.id]) if w.id in self.platform_relation else ("w", w.id),
+            })
         conveying = t.get("conveying")
         kind = "escalator" if conveying and conveying != "no" else ("steps" if hw == "steps" else "walk")
         self.stats[kind] += 1
@@ -303,7 +313,7 @@ def main(pbf: str) -> None:
     col.apply_file(pbf)
     print(f"OSM: {len(col.stops)} stop positions matched, {len(col.entrances)} subway entrances")
 
-    gb = GraphBuilder([s["pos"] for s in col.stops.values()], col.platform_members)
+    gb = GraphBuilder([s["pos"] for s in col.stops.values()], col.platform_members, col.platform_relation)
     gb.apply_file(pbf, locations=True)
     rev = reverse_graph(gb.edges)
     print(f"Graph: {len(gb.pos)} nodes, {dict(gb.stats)}, {len(gb.platforms)} platform ways, {len(gb.elevators)} elevators")
@@ -322,64 +332,84 @@ def main(pbf: str) -> None:
             continue
         row["level"] = sp["level"]
 
-        # Platform ways at the stop's floor next to the stop position.
-        cand = []
+        # Platforms at the stop's floor next to the stop position, grouped per platform.
+        groups: dict[tuple, dict] = {}
         for p in gb.platforms:
             pts = [gb.pos[n] for n in p["nodes"] if n in gb.pos]
             if not pts:
                 continue
-            d = dist_to_line(sp["pos"], pts)
-            if d > PLATFORM_MATCH_M:
-                continue
             if sp["level"] is not None and p["level"] is not None and p["level"] != sp["level"]:
                 continue
+            g = groups.setdefault(p["group"], {"d": math.inf, "ways": [], "rank": 1})
+            g["d"] = min(g["d"], dist_to_line(sp["pos"], pts))
+            g["ways"].append((p["nodes"], pts))
             # Prefer an exact level match over an untagged platform.
-            rank = 0 if (sp["level"] is not None and p["level"] == sp["level"]) else 1
-            cand.append((rank, d, p))
-        if not cand:
+            if sp["level"] is not None and p["level"] == sp["level"]:
+                g["rank"] = 0
+        near = [g for g in groups.values() if g["d"] <= PLATFORM_MATCH_M]
+        if not near:
             row["status"] = "no platform way"
             continue
-        best_rank = min(c[0] for c in cand)
-        target_set = {n for rank, _, p in cand if rank == best_rank for n in p["nodes"] if n in gb.edges or n in rev}
-        if sp["level"] is not None:
-            # Footpaths drawn on the platform itself, at the platform's floor.
-            target_set |= {
-                n for n, lv in gb.node_levels.items()
-                if lv == {sp["level"]} and dist(gb.pos[n], sp["pos"]) <= PLATFORM_MATCH_M
-            }
-        # An entrance is never part of the platform, even where it is drawn on it.
-        target_set -= set(col.entrances)
-        targets = sorted(target_set)
-        if not targets:
-            row["status"] = "platform not connected"
-            continue
+        best_rank = min(g["rank"] for g in near)
+        d0 = min(g["d"] for g in near if g["rank"] == best_rank)
+        # Only the platform beside this track: with two side platforms the other one is
+        # across the tracks, a few metres further away.
+        # First only the platform beside this track; if that part of the map is not
+        # connected, fall back to every platform at this floor next to the stop.
+        found: list = []
+        for strict in (True, False):
+            chosen = [g for g in near if g["rank"] == best_rank and (not strict or g["d"] <= d0 + PLATFORM_SAME_M)]
+            others = [g for g in near if g not in chosen]
+            target_set = {n for g in chosen for nodes, _ in g["ways"] for n in nodes if n in gb.edges or n in rev}
+            if sp["level"] is not None:
+                # Footpaths drawn on this platform: same floor, close to its outline and
+                # closer to it than to any other platform.
+                def gdist(q, gs):
+                    return min((dist_to_line(q, pts) for g in gs for _, pts in g["ways"]), default=math.inf)
 
-        walk, parent = search(rev, gb.elevators, targets, 1)
-        stand, _ = search(rev, gb.elevators, targets, 2)
+                for n, lv in gb.node_levels.items():
+                    if lv != {sp["level"]} or dist(gb.pos[n], sp["pos"]) > PLATFORM_MATCH_M:
+                        continue
+                    dc = gdist(gb.pos[n], chosen)
+                    if not strict or (dc <= PLATFORM_FOOTWAY_M and dc < gdist(gb.pos[n], others)):
+                        target_set.add(n)
+            # An entrance is never part of the platform, even where it is drawn on it.
+            target_set -= set(col.entrances)
+            targets = sorted(target_set)
+            if not targets:
+                row["status"] = "platform not connected"
+                continue
 
-        near_entrances = {eid: e for eid, e in col.entrances.items() if dist(e["pos"], sp["pos"]) <= ENTRANCE_RADIUS_M}
-        ids = set(near_entrances)
-        found = []
-        for eid, e in near_entrances.items():
-            if eid in walk and eid in stand and not path_hits_other_entrance(eid, parent, ids):
-                floor = MIN_SEC_PER_FLOOR * abs((sp["level"] or 0.0) - e["level"])
-                w, s_ = max(walk[eid], floor), max(stand[eid], floor)
-                if w > walk[eid]:
-                    row["floored"] = True
-                found.append((w, s_, e["pos"], e["name"], "entrance"))
-        kind = "entrances"
-        if not found:
-            # No mapped entrance reaches this platform: use the closest ordinary street.
-            street = [(walk[n], n) for n in gb.outdoor if n in walk and n not in targets]
-            if street:
-                c, n = min(street)
-                found = [(c, stand.get(n, c), gb.pos[n], "", "street")]
-                kind = "street"
-        if not found:
+            walk, parent = search(rev, gb.elevators, targets, 1)
+            stand, _ = search(rev, gb.elevators, targets, 2)
+
+            near_entrances = {eid: e for eid, e in col.entrances.items() if dist(e["pos"], sp["pos"]) <= ENTRANCE_RADIUS_M}
+            ids = set(near_entrances)
+            found = []
+            for eid, e in near_entrances.items():
+                if eid in walk and eid in stand and not path_hits_other_entrance(eid, parent, ids):
+                    floor = MIN_SEC_PER_FLOOR * abs((sp["level"] or 0.0) - e["level"])
+                    w, s_ = max(walk[eid], floor), max(stand[eid], floor)
+                    if w > walk[eid]:
+                        row["floored"] = True
+                    found.append((w, s_, e["pos"], e["name"], "entrance"))
+            kind = "entrances"
+            if not found:
+                # No mapped entrance reaches this platform: use the closest ordinary street.
+                street = [(walk[n], n) for n in gb.outdoor if n in walk and n not in targets]
+                if street:
+                    c, n = min(street)
+                    found = [(c, stand.get(n, c), gb.pos[n], "", "street")]
+                    kind = "street"
+            if found:
+                break
             row["status"] = "no route to street"
+        if not found:
             continue
         found.sort()
         row["status"] = kind
+        if not strict:
+            row["status"] += " · matched loosely: may be the platform across the tracks"
         row["entrances"] = found
         out[stop_id] = {
             "station": station,
@@ -393,7 +423,7 @@ def main(pbf: str) -> None:
     for row in report_rows:
         if row["floored"]:
             row["status"] += f" · raised to {MIN_SEC_PER_FLOOR} s per floor for at least one entrance"
-        if row["status"] == "street":
+        if row["status"].startswith("street"):
             row["status"] += " · low confidence: no mapped entrance"
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
