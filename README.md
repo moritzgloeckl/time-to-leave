@@ -87,6 +87,8 @@ git push --follow-tags
 
 Real-time and network data: [Wiener Linien open data](https://www.wienerlinien.at/open-data), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app processes it – it filters departures, combines lines and turns them into leave times – and credits it on the home screen and in Settings. No API key is needed. Wiener Linien's API documentation: [wienerlinien-echtzeitdaten-dokumentation.pdf](https://www.wienerlinien.at/ogd_realtime/doku/ogd/wienerlinien-echtzeitdaten-dokumentation.pdf).
 
+U-Bahn access times in `src/data/access-times.json` (entrance to platform, built by [`scripts/access-times`](scripts/access-times)) are derived from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and licensed under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
 This is an independent project and is not affiliated with or endorsed by Wiener Linien.
 
 ## License
