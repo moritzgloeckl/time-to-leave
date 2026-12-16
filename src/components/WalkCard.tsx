@@ -98,6 +98,14 @@ export function WalkCard({
   );
 }
 
+function learnedNote(r: WalkResult): string {
+  const { reserveBefore: before, reserveAfter: after } = r;
+  if (before === undefined || after === undefined) return "Gespeichert.";
+  if (!r.reserveLearned) return "Gespeichert – noch zu wenige Fahrten, die Reserve bleibt vorerst beim Standard.";
+  if (formatDuration(before) === formatDuration(after)) return `Gelernt – die Reserve für die ${r.lineName} bleibt bei ${formatDuration(after)}.`;
+  return `Gelernt – Reserve für die ${r.lineName} jetzt ${formatDuration(after)} (vorher ${formatDuration(before)}).`;
+}
+
 export function WalkResultCard({ result, onDismiss }: { result: WalkResult; onDismiss: () => void }) {
   const w = result.waitSec;
   const tone = result.missed || w < 20 ? "hurry" : w <= 150 ? "go" : "soon";
@@ -120,7 +128,7 @@ export function WalkResultCard({ result, onDismiss }: { result: WalkResult; onDi
         <div className="text-muted">
           Weg: {formatDuration(result.walkSec)} (geplant {formatDuration(result.plannedWalkSec)})
           {result.earlySec ? ` · sie fuhr ${formatDuration(result.earlySec)} vor der Prognose ab` : ""}
-          {result.learned && (result.missed || result.confirmed) ? ". Gelernt – die Reserve für diese Linie wird angepasst." : ""}
+          {result.learned && (result.missed || result.confirmed) ? `. ${learnedNote(result)}` : ""}
         </div>
       </div>
       <button type="button" aria-label="Schließen" onClick={onDismiss} className="text-muted">

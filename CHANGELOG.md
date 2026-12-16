@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- After a walk, the result card no longer claims the reserve "wird angepasst" when nothing changed. It now shows the new reserve (and the old one) if it moved, says it stayed the same otherwise, or that the line is still on the default reserve.
+
 ## [1.0.0] - 2026-12-06
 
 First public release.

@@ -29,6 +29,11 @@ export interface WalkResult {
   learned?: boolean;
   /** How much earlier than forecast it really left (seconds), if it did. */
   earlySec?: number;
+  /** Safety margin for this line before and after learning from this trip (seconds). */
+  reserveBefore?: number;
+  reserveAfter?: number;
+  /** Whether the margin after this trip comes from learned data or is still the default. */
+  reserveLearned?: boolean;
   walkSec: number;
   plannedWalkSec: number;
   at: number;
@@ -118,8 +123,14 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
     const history = { ...(s.preds ?? {}) };
     // The latest forecast matters most: it's what the plan was based on at the end.
     history[1] ??= { p: lastForecast, r: s.realtime === false ? 0 : 1 };
-    getLearner().addGroundTruth(legKey(s), s.lineName, history, actual, now);
+    // Margin at the lead time you left with, so the card can say whether it really changed.
+    const learner = getLearner();
+    const leadSec = Math.max(...Object.keys(history).map(Number), Math.round(s.plannedWalkSec / 60)) * 60;
+    const rt = s.realtime !== false;
+    const before = learner.risk(s, rt, leadSec);
+    learner.addGroundTruth(legKey(s), s.lineName, history, actual, now);
     persistLearner(true);
+    const after = learner.risk(s, rt, leadSec);
 
     const waitSec = kind === "left" ? Math.max(0, Math.round((actual - arrivedAt) / 1000)) : 0;
     if (kind === "left") {
@@ -138,6 +149,9 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
       // Far from the forecast → probably another vehicle; it was not learned from.
       confirmed: kind === "left" && Math.abs(early) <= 180,
       earlySec: early > 10 && early <= 180 ? early : undefined,
+      reserveBefore: before.seconds,
+      reserveAfter: after.seconds,
+      reserveLearned: after.source === "learned",
     });
   }, []);
   const confirmLeft = useCallback(() => finishWithTruth("left"), [finishWithTruth]);
