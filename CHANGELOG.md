@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Tapping *Ich gehe jetzt los* while a reminder is set no longer leads to a *Jetzt losgehen* alert (full screen or push) for that departure. Warnings that the vehicle got earlier still come while you walk. Leaving for a different departure cancels the reminder.
 - After a walk, the result card no longer claims the reserve "wird angepasst" when nothing changed. It now shows the new reserve (and the old one) if it moved, says it stayed the same otherwise, or that the line is still on the default reserve.
 
 ## [1.0.0] - 2026-12-06

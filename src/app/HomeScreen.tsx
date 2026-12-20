@@ -345,7 +345,10 @@ export default function HomeScreen() {
                 onCancelReminder={reminderCtl.cancel}
                 nextOption={heroOption ? heroOptions[heroOptions.indexOf(heroOption) + 1] : undefined}
                 onFocusOption={(o) => setFocusedKey(o.key)}
-                onLeave={(o) => walk.start(place, o)}
+                onLeave={(o) => {
+                  walk.start(place, o);
+                  void reminderCtl.markLeft(o);
+                }}
               />
             )
           )}
@@ -435,7 +438,10 @@ export default function HomeScreen() {
         onOnMyWay={() => {
           const r = reminderCtl.reminder;
           const trip = r && trips.find((t) => t.id === r.tripId);
-          if (trip && reminderCtl.option && !walk.session) walk.start(trip, reminderCtl.option);
+          if (trip && reminderCtl.option && !walk.session) {
+            walk.start(trip, reminderCtl.option);
+            void reminderCtl.markLeft(reminderCtl.option);
+          }
         }}
       />
     </div>

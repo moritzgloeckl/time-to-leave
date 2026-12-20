@@ -248,6 +248,8 @@ export interface ActiveReminder {
   /** Whether the server will also send push notifications. */
   server: boolean;
   createdAt: number;
+  /** When the user tapped "Ich gehe jetzt los" – no more "leave" alerts, only warnings while walking. */
+  leftAt?: number;
 }
 
 export const reminderStore = createStore<ActiveReminder | null>("ttl.reminder.v1", null, (raw) => {

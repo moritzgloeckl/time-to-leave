@@ -15,7 +15,7 @@ vi.mock("@/lib/server/monitor", () => ({
 }));
 vi.mock("@/lib/server/push", () => ({ sendPush: vi.fn(async () => "sent") }));
 
-const { processJob } = await import("@/lib/server/reminders");
+const { processJob, watchSchedule } = await import("@/lib/server/reminders");
 
 const NOW = Date.parse("2026-12-02T08:00:00Z");
 const PLANNED = new Date(NOW + 15 * 60_000).toISOString();
@@ -76,5 +76,22 @@ describe("processJob", () => {
     const out = await processJob({ ...base, stage: "headsup" }, NOW + 5 * 60_000);
     expect(out.kind).toBe("done");
     expect(out.sent?.title).toMatch(/nicht mehr angezeigt/);
+  });
+});
+
+describe("watchSchedule", () => {
+  it("skips 'leave now' once you have left and only watches for an earlier departure", async () => {
+    const { hops: _hops, ...job } = base;
+    const { job: watch, atMs } = await watchSchedule(job, NOW);
+    expect(watch.stage).toBe("watch");
+    expect(watch.baselineMs).toBe(Date.parse(PLANNED));
+    expect(atMs).toBe(NOW + 60_000);
+
+    const quiet = await processJob(watch, NOW + 60_000);
+    expect(quiet.sent).toBeUndefined();
+
+    departureTime = new Date(Date.parse(PLANNED) - 60_000).toISOString();
+    const warned = await processJob(watch, NOW + 60_000);
+    expect(warned.sent?.title).toMatch(/^Beeil dich/);
   });
 });

@@ -86,6 +86,8 @@ export interface ServerReminderRequest {
   headsUpSeconds: number;
   riskRealtimeSeconds: number;
   riskScheduledSeconds: number;
+  /** The user has already left: skip "leave" notifications and only watch for an earlier departure. */
+  left?: boolean;
 }
 
 export async function createServerReminder(req: ServerReminderRequest): Promise<boolean> {

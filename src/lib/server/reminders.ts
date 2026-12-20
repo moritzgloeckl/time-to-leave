@@ -194,6 +194,13 @@ export async function runJob(job: ReminderJob): Promise<{ job: ReminderJob; atMs
   return null;
 }
 
+/** The user already left: only watch for the vehicle getting earlier while they walk. */
+export async function watchSchedule(job: Omit<ReminderJob, "stage" | "hops">, nowMs = Date.now()): Promise<{ job: ReminderJob; atMs: number }> {
+  const base: ReminderJob = { ...job, stage: "watch", hops: 0 };
+  const dep = await lookupDeparture(base).catch(() => null);
+  return { job: { ...base, baselineMs: dep?.ms ?? Date.parse(job.planned) }, atMs: nowMs + WATCH_INTERVAL_MS };
+}
+
 /** First stage + time for a new reminder. */
 export async function initialSchedule(job: Omit<ReminderJob, "stage" | "hops">): Promise<{ job: ReminderJob; atMs: number }> {
   const base: ReminderJob = { ...job, stage: job.headsUpSeconds > 0 ? "headsup" : "leave", hops: 0 };

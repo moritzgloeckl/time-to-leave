@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isPushEndpoint, pushConfigured } from "@/lib/server/push";
-import { initialSchedule, MAX_HORIZON_MS, type ReminderJob } from "@/lib/server/reminders";
+import { initialSchedule, MAX_HORIZON_MS, watchSchedule, type ReminderJob } from "@/lib/server/reminders";
 import { cancelReminder, scheduleJob } from "@/lib/server/scheduler";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +52,14 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const { job: first, atMs } = await initialSchedule(job);
+    let first: ReminderJob, atMs: number;
+    if (body.left === true) {
+      // Replaces the pending "leave" notification for this reminder with the walking watch.
+      await cancelReminder(job.id);
+      ({ job: first, atMs } = await watchSchedule(job));
+    } else {
+      ({ job: first, atMs } = await initialSchedule(job));
+    }
     await scheduleJob(first, atMs, req.nextUrl.origin);
     return NextResponse.json({ ok: true, firstAt: atMs });
   } catch (err) {

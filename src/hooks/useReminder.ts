@@ -13,6 +13,7 @@ import {
 import { getLearner } from "@/lib/client/learner";
 import { formatClock, formatRelative, type DepartureOption } from "@/lib/timing";
 import type { Settings, Trip } from "@/lib/types";
+import type { ServerReminderRequest } from "@/lib/client/push";
 
 
 export type AlertKind = "soon" | "go" | "early" | "gone";
@@ -84,6 +85,12 @@ export function useReminder({
       fired.current = { id: reminder.id, headsup: false, leave: false, baseline: null };
     }
     const f = fired.current;
+    if (reminder.leftAt) {
+      // Already on the way: never say "leave now", but keep warning if it gets earlier.
+      f.leave = true;
+      f.headsup = true;
+      if (f.baseline === null && option) f.baseline = option.departureMs;
+    }
 
     if (!option) {
       const plannedMs = Date.parse(reminder.planned);
@@ -191,29 +198,61 @@ export function useReminder({
         await requestNotificationPermission();
         return;
       }
-      const learner = getLearner();
-      const lead = opt.leg.walkMinutes * 60 + settings.bufferSeconds;
-      const ok = await createServerReminder({
-        id: r.id,
-        subscription: sub.toJSON(),
-        stopId: r.stopId,
-        lineId: r.lineId,
-        lineName: r.lineName,
-        towards: r.towards,
-        planned: r.planned,
-        walkSeconds: Math.round(opt.leg.walkMinutes * 60),
-        bufferSeconds: settings.bufferSeconds,
-        headsUpSeconds: settings.headsUpSeconds,
-        riskRealtimeSeconds: learner.risk(opt.leg, true, lead).seconds,
-        riskScheduledSeconds: learner.risk(opt.leg, false, lead).seconds,
-      });
-      if (ok && reminderStore.get()?.id === r.id) reminderStore.set({ ...r, server: true });
+      const ok = await createServerReminder(serverRequest(r, opt, sub.toJSON(), settings));
+      const latest = reminderStore.get();
+      if (ok && latest?.id === r.id) reminderStore.set({ ...latest, server: true });
     },
-    [settings.bufferSeconds, settings.headsUpSeconds],
+    [settings],
   );
 
-  const phase: ReminderPhase = option && option.secondsUntilLeave <= 0 ? "walking" : "waiting";
+  /** "Ich gehe jetzt los": stop the leave alerts for this departure, keep the warnings while walking. */
+  const markLeft = useCallback(
+    async (opt: DepartureOption) => {
+      const r = reminderStore.get();
+      if (!r) return;
+      const same = r.stopId === opt.leg.stopId && r.lineId === opt.leg.lineId && r.planned === opt.departure.planned;
+      if (!same) {
+        // Left for another departure – a reminder to leave for this one makes no sense any more.
+        if (r.server) cancelServerReminder(r.id);
+        reminderStore.set(null);
+        setAlert(null);
+        return;
+      }
+      if (r.leftAt) return;
+      reminderStore.set({ ...r, leftAt: Date.now() });
+      if (currentAlert?.kind === "soon" || currentAlert?.kind === "go") setAlert(null);
+      if (!r.server) return;
+      const sub = await ensurePushSubscription();
+      if (!sub) {
+        cancelServerReminder(r.id);
+        return;
+      }
+      if (!(await createServerReminder({ ...serverRequest(r, opt, sub.toJSON(), settings), left: true }))) cancelServerReminder(r.id);
+    },
+    [settings],
+  );
+
+  const phase: ReminderPhase = reminder?.leftAt || (option && option.secondsUntilLeave <= 0) ? "walking" : "waiting";
 
   const dismissAlert = useCallback(() => setAlert(null), []);
-  return { reminder, option, alert, dismissAlert, remind, cancel, phase };
+  return { reminder, option, alert, dismissAlert, remind, cancel, markLeft, phase };
+}
+
+function serverRequest(r: ActiveReminder, opt: DepartureOption, subscription: PushSubscriptionJSON, settings: Settings): ServerReminderRequest {
+  const learner = getLearner();
+  const lead = opt.leg.walkMinutes * 60 + settings.bufferSeconds;
+  return {
+    id: r.id,
+    subscription,
+    stopId: r.stopId,
+    lineId: r.lineId,
+    lineName: r.lineName,
+    towards: r.towards,
+    planned: r.planned,
+    walkSeconds: Math.round(opt.leg.walkMinutes * 60),
+    bufferSeconds: settings.bufferSeconds,
+    headsUpSeconds: settings.headsUpSeconds,
+    riskRealtimeSeconds: learner.risk(opt.leg, true, lead).seconds,
+    riskScheduledSeconds: learner.risk(opt.leg, false, lead).seconds,
+  };
 }
