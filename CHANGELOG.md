@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- On the platform, the app now waits for *Sie fährt jetzt ab* instead of ending the wait 45 s after the vehicle drops out of the live feed. Late trams are removed from the feed at their forecast time while still standing there. Without a tap, the wait ends 10 min after the last forecast. The card shows how late the vehicle is.
 - Tapping *Ich gehe jetzt los* while a reminder is set no longer leads to a *Jetzt losgehen* alert (full screen or push) for that departure. Warnings that the vehicle got earlier still come while you walk. Leaving for a different departure cancels the reminder.
 - After a walk, the result card no longer claims the reserve "wird angepasst" when nothing changed. It now shows the new reserve (and the old one) if it moved, says it stayed the same otherwise, or that the line is still on the default reserve.
 

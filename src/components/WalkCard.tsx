@@ -82,8 +82,12 @@ export function WalkCard({
     <Card className="p-5">
       {header}
       <div className="mt-5">
-        <div className="text-[13px] font-semibold uppercase tracking-wide text-muted">{depIn > 0 ? "Kommt in" : "Kommt jetzt"}</div>
-        <div className="tabular text-[56px] font-bold leading-none tracking-[-0.04em] text-go">{formatCountdown(Math.max(0, depIn))}</div>
+        <div className="text-[13px] font-semibold uppercase tracking-wide text-muted">
+          {depIn > 0 ? "Kommt in" : depIn > -30 ? "Kommt jetzt" : "Später als angekündigt"}
+        </div>
+        <div className="tabular text-[56px] font-bold leading-none tracking-[-0.04em] text-go">
+          {depIn > -30 ? formatCountdown(Math.max(0, depIn)) : `+${formatCountdown(-depIn)}`}
+        </div>
       </div>
       <p className="mt-3 text-[14px] text-muted">
         Dein Weg dauerte <b className="text-text">{formatDuration(walkSec)}</b> (geplant {formatDuration(session.plannedWalkSec)}).

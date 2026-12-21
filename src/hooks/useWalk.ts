@@ -63,6 +63,8 @@ export interface WalkSuggestion {
 }
 
 const MIN_SAMPLES = 3;
+/** Without a tap on the platform, end the wait this long after the last forecast. */
+const PLATFORM_TIMEOUT_MS = 10 * 60_000;
 
 export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<string, LiveLine>; now: number }) {
   const session = useStore(walkSessionStore);
@@ -178,9 +180,10 @@ export function useWalk({ trips, byKey, now }: { trips: Trip[]; byKey: Map<strin
       }
     }
     const gone = line !== undefined && !dep;
-    // Once on the platform, wait a little longer for "It's leaving now" before concluding on our own.
-    const grace = s.arrivedAt ? 120_000 : 90_000;
-    const finished = (gone && (!s.arrivedAt || now > s.departureMs + 45_000)) || now > s.departureMs + grace;
+    // On the platform the user is the better source: the feed drops a vehicle at its forecast
+    // time even when it is still standing there (late trams). So wait for "Sie fährt jetzt ab"
+    // and only give up on our own long after the forecast, in case they forgot to tap.
+    const finished = s.arrivedAt ? now > s.departureMs + PLATFORM_TIMEOUT_MS : gone || now > s.departureMs + 90_000;
     if (!finished) return;
 
     walkSessionStore.set(null);
